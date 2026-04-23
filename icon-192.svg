@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <rect width="192" height="192" rx="40" fill="#4A90E2"/>
+  <rect x="20" y="20" width="152" height="152" rx="28" fill="#357ABD"/>
+  <!-- Pill capsule -->
+  <rect x="46" y="56" width="100" height="40" rx="20" fill="white" opacity="0.95"/>
+  <rect x="46" y="56" width="50" height="40" rx="20" fill="#FF6B8A"/>
+  <!-- Second pill -->
+  <rect x="66" y="106" width="80" height="32" rx="16" fill="white" opacity="0.9"/>
+  <rect x="66" y="106" width="40" height="32" rx="16" fill="#73D13D"/>
+  <!-- Clock hand hint -->
+  <circle cx="146" cy="56" r="18" fill="white" opacity="0.3"/>
+  <line x1="146" y1="56" x2="146" y2="44" stroke="white" stroke-width="3" stroke-linecap="round"/>
+  <line x1="146" y1="56" x2="154" y2="60" stroke="white" stroke-width="3" stroke-linecap="round"/>
+</svg>

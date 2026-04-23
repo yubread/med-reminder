@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#4A90E2">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>药箱提醒</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root {
+      --primary: #4A90E2;
+      --primary-dark: #357ABD;
+      --success: #52C41A;
+      --bg: #F5F7FA;
+      --card: #FFFFFF;
+      --text: #1A1A2E;
+      --text-secondary: #666;
+      --border: #E8EAF0;
+      --shadow: 0 2px 12px rgba(74,144,226,0.12);
+      --radius: 16px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 100px; }
+    .safe-top { height: env(safe-area-inset-top, 24px); background: var(--primary); }
+
+    /* Header */
+    header { background: var(--primary); color: #fff; padding: 20px 20px 28px; border-radius: 0 0 24px 24px; position: relative; overflow: hidden; }
+    header::before { content: ''; position: absolute; top: -40px; right: -40px; width: 160px; height: 160px; background: rgba(255,255,255,0.08); border-radius: 50%; }
+    header::after { content: ''; position: absolute; bottom: -20px; left: 20px; width: 80px; height: 80px; background: rgba(255,255,255,0.05); border-radius: 50%; }
+    .header-date { font-size: 13px; opacity: 0.85; margin-bottom: 4px; letter-spacing: 0.5px; }
+    .header-greeting { font-size: 22px; font-weight: 700; margin-bottom: 2px; }
+    .header-sub { font-size: 13px; opacity: 0.75; }
+    .header-stats { display: flex; gap: 16px; margin-top: 18px; }
+    .stat-item { background: rgba(255,255,255,0.18); border-radius: 12px; padding: 10px 16px; flex: 1; text-align: center; backdrop-filter: blur(8px); }
+    .stat-num { font-size: 22px; font-weight: 800; }
+    .stat-label { font-size: 11px; opacity: 0.8; margin-top: 2px; }
+
+    /* Nav tabs */
+    .nav-tabs { display: flex; gap: 4px; padding: 16px 20px 0; }
+    .tab { flex: 1; padding: 10px; text-align: center; border-radius: 12px; font-size: 14px; font-weight: 500; color: var(--text-secondary); background: var(--card); cursor: pointer; transition: all 0.2s; border: none; }
+    .tab.active { background: var(--primary); color: #fff; font-weight: 600; }
+
+    /* Page sections */
+    .page { display: none; padding: 16px 20px; }
+    .page.active { display: block; }
+
+    /* Medication card */
+    .section-title { font-size: 15px; font-weight: 600; color: var(--text-secondary); margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
+    .med-card { background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 10px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 14px; transition: all 0.3s; cursor: pointer; border: 2px solid transparent; position: relative; overflow: hidden; }
+    .med-card.taken { border-color: var(--success); background: #F6FFED; }
+    .med-card.taken::after { content: '✓ 已服用'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--success); font-weight: 600; }
+    .med-icon { width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #4A90E2, #7BB3F0); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+    .med-card.taken .med-icon { background: linear-gradient(135deg, #52C41A, #73D13D); }
+    .med-info { flex: 1; min-width: 0; }
+    .med-name { font-size: 16px; font-weight: 600; margin-bottom: 3px; }
+    .med-dose { font-size: 13px; color: var(--text-secondary); }
+    .med-time-tag { font-size: 11px; color: var(--primary); background: rgba(74,144,226,0.1); padding: 2px 8px; border-radius: 20px; font-weight: 500; }
+    .med-card.taken .med-time-tag { color: var(--success); background: rgba(82,196,26,0.1); }
+    .checkmark { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--border); flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+    .med-card.taken .checkmark { background: var(--success); border-color: var(--success); color: #fff; font-size: 14px; }
+
+    /* Progress bar */
+    .progress-section { background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; box-shadow: var(--shadow); }
+    .progress-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .progress-title { font-size: 14px; font-weight: 600; }
+    .progress-pct { font-size: 20px; font-weight: 800; color: var(--primary); }
+    .progress-bar { height: 8px; background: var(--border); border-radius: 8px; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--primary), #7BB3F0); border-radius: 8px; transition: width 0.5s ease; }
+    .progress-fill.complete { background: linear-gradient(90deg, var(--success), #73D13D); }
+
+    /* Reminder settings */
+    .setting-card { background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow); }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .setting-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .setting-label { font-size: 15px; font-weight: 500; }
+    .setting-desc { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+    .toggle { width: 52px; height: 28px; background: var(--border); border-radius: 14px; position: relative; cursor: pointer; transition: all 0.3s; border: none; }
+    .toggle.on { background: var(--primary); }
+    .toggle::after { content: ''; width: 22px; height: 22px; background: #fff; border-radius: 50%; position: absolute; top: 3px; left: 3px; transition: all 0.3s; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+    .toggle.on::after { left: 27px; }
+
+    .time-picker { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .time-chip { padding: 6px 14px; border-radius: 20px; border: 2px solid var(--border); font-size: 13px; cursor: pointer; transition: all 0.2s; }
+    .time-chip.selected { border-color: var(--primary); background: rgba(74,144,226,0.1); color: var(--primary); font-weight: 600; }
+
+    /* History */
+    .history-date { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 18px 0 10px; padding-left: 4px; display: flex; align-items: center; gap: 8px; }
+    .history-date::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .history-card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 8px; box-shadow: var(--shadow); }
+    .history-card-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+    .history-items { display: flex; flex-wrap: wrap; gap: 6px; }
+    .history-tag { font-size: 12px; padding: 4px 10px; border-radius: 8px; }
+    .history-tag.taken { background: rgba(82,196,26,0.12); color: #389E0D; }
+    .history-tag.missed { background: rgba(250,173,20,0.12); color: #D48806; }
+
+    /* All done banner */
+    .all-done-banner { display: none; text-align: center; padding: 40px 20px; }
+    .all-done-banner.show { display: block; }
+    .all-done-icon { font-size: 60px; margin-bottom: 12px; }
+    .all-done-text { font-size: 20px; font-weight: 700; color: var(--success); }
+    .all-done-sub { font-size: 14px; color: var(--text-secondary); margin-top: 6px; }
+
+    /* Bottom action */
+    .bottom-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--border); padding: 12px 20px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 10px; z-index: 100; }
+    .btn-primary { flex: 1; background: var(--primary); color: #fff; border: none; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    .btn-primary:active { background: var(--primary-dark); transform: scale(0.98); }
+    .btn-secondary { background: var(--bg); color: var(--text); border: none; border-radius: 12px; padding: 14px 20px; font-size: 15px; font-weight: 500; cursor: pointer; }
+
+    /* Install banner */
+    .install-banner { display: none; position: fixed; bottom: 80px; left: 16px; right: 16px; background: var(--text); color: #fff; border-radius: 14px; padding: 14px 16px; font-size: 13px; z-index: 99; align-items: center; gap: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
+    .install-banner.show { display: flex; }
+    .install-banner-text { flex: 1; }
+    .install-banner-title { font-weight: 600; margin-bottom: 2px; }
+    .install-btn { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+
+    /* Toast */
+    .toast { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.8); background: rgba(0,0,0,0.75); color: #fff; padding: 12px 24px; border-radius: 10px; font-size: 14px; font-weight: 500; z-index: 200; opacity: 0; transition: all 0.25s; pointer-events: none; }
+    .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+    /* Notification permission banner */
+    .notif-banner { background: #FFF7E6; border: 1px solid #FFD591; border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; display: flex; align-items: center; gap: 12px; }
+    .notif-banner-icon { font-size: 28px; flex-shrink: 0; }
+    .notif-banner-text { flex: 1; font-size: 13px; color: #8A6100; }
+    .notif-banner-btn { background: #FA8C16; color: #fff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .notif-banner-close { font-size: 18px; cursor: pointer; color: #8A6100; padding: 4px; flex-shrink: 0; }
+
+    /* Empty history */
+    .empty-state { text-align: center; padding: 50px 20px; color: var(--text-secondary); }
+    .empty-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.5; }
+    .empty-text { font-size: 14px; }
+
+    /* Notification check modal */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 150; align-items: center; justify-content: center; padding: 20px; }
+    .modal-overlay.show { display: flex; }
+    .modal { background: var(--card); border-radius: 20px; padding: 24px; width: 100%; max-width: 340px; text-align: center; }
+    .modal-icon { font-size: 48px; margin-bottom: 12px; }
+    .modal-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+    .modal-desc { font-size: 14px; color: var(--text-secondary); margin-bottom: 20px; line-height: 1.6; }
+    .modal-btn { width: 100%; padding: 14px; border: none; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; margin-bottom: 8px; }
+    .modal-btn.primary { background: var(--primary); color: #fff; }
+    .modal-btn.secondary { background: var(--bg); color: var(--text); }
+  </style>
+</head>
+<body>
+
+<div class="safe-top"></div>
+
+<header>
+  <div class="header-date" id="headerDate"></div>
+  <div class="header-greeting" id="headerGreeting"></div>
+  <div class="header-sub">坚持服药，健康每一天 💪</div>
+  <div class="header-stats">
+    <div class="stat-item">
+      <div class="stat-num" id="statTaken">0</div>
+      <div class="stat-label">今日已服</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num" id="statTotal">10</div>
+      <div class="stat-label">药品总数</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num" id="statStreak">0</div>
+      <div class="stat-label">连续天数</div>
+    </div>
+  </div>
+</header>
+
+<!-- Notification permission banner -->
+<div class="notif-banner" id="notifBanner" style="margin: 16px 20px 0; display:none;">
+  <div class="notif-banner-icon">🔔</div>
+  <div class="notif-banner-text">开启通知提醒，再也不会忘记吃药~</div>
+  <button class="notif-banner-btn" onclick="requestNotif()">开启</button>
+  <div class="notif-banner-close" onclick="dismissNotifBanner()">×</div>
+</div>
+
+<div class="nav-tabs" style="margin-top: 0;">
+  <button class="tab active" onclick="switchTab('today')" id="tabToday">📋 今日</button>
+  <button class="tab" onclick="switchTab('remind')" id="tabRemind">⏰ 提醒</button>
+  <button class="tab" onclick="switchTab('history')" id="tabHistory">📅 历史</button>
+</div>
+
+<!-- Today page -->
+<div class="page active" id="pageToday">
+  <div class="progress-section" style="margin-top: 16px;">
+    <div class="progress-header">
+      <div class="progress-title">今日服药进度</div>
+      <div class="progress-pct" id="progressPct">0%</div>
+    </div>
+    <div class="progress-bar">
+      <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+    </div>
+  </div>
+
+  <div class="all-done-banner" id="allDoneBanner">
+    <div class="all-done-icon">🎉</div>
+    <div class="all-done-text">今日药品全部服用完毕！</div>
+    <div class="all-done-sub">记得按时吃午餐和晚餐的药哦~</div>
+  </div>
+
+  <div class="section-title">💊 早上用药</div>
+  <div id="morningList"></div>
+</div>
+
+<!-- Remind page -->
+<div class="page" id="pageRemind">
+  <div class="setting-card" style="margin-top: 16px;">
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">🔔 服药提醒通知</div>
+        <div class="setting-desc">在设定时间推送通知提醒</div>
+      </div>
+      <button class="toggle" id="notifToggle" onclick="toggleNotif()"></button>
+    </div>
+  </div>
+  <div class="setting-card">
+    <div class="setting-label" style="margin-bottom: 10px;">🕗 提醒时间（可多选）</div>
+    <div class="time-picker" id="timePicker">
+      <div class="time-chip selected" onclick="toggleTime(this, '07:00')">07:00</div>
+      <div class="time-chip" onclick="toggleTime(this, '08:00')">08:00</div>
+      <div class="time-chip selected" onclick="toggleTime(this, '09:00')">09:00</div>
+      <div class="time-chip" onclick="toggleTime(this, '12:00')">12:00</div>
+      <div class="time-chip" onclick="toggleTime(this, '19:00')">19:00</div>
+      <div class="time-chip" onclick="toggleTime(this, '21:00')">21:00</div>
+    </div>
+  </div>
+  <div class="setting-card">
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">🎵 提醒音效</div>
+        <div class="setting-desc">通知响起时的提示音</div>
+      </div>
+      <button class="toggle on" id="soundToggle" onclick="toggleSound()"></button>
+    </div>
+  </div>
+  <div class="setting-card">
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">📝 提醒时显示药品清单</div>
+        <div class="setting-desc">通知内容包含本次应服药品</div>
+      </div>
+      <button class="toggle on" id="showListToggle" onclick="toggleShowList()"></button>
+    </div>
+  </div>
+</div>
+
+<!-- History page -->
+<div class="page" id="pageHistory">
+  <div id="historyList" style="margin-top: 16px;"></div>
+</div>
+
+<div class="bottom-bar" id="bottomBar">
+  <button class="btn-primary" id="resetBtn" onclick="resetToday()" style="flex:0.6;">🔄 重置</button>
+  <button class="btn-primary" onclick="markAllDone()">✅ 全部已服</button>
+</div>
+
+<!-- Install banner -->
+<div class="install-banner" id="installBanner">
+  <div style="font-size: 24px;">📱</div>
+  <div class="install-banner-text">
+    <div class="install-banner-title">添加到主屏幕</div>
+    <div style="font-size: 12px; opacity: 0.8;">像 App 一样使用，不占用手机内存</div>
+  </div>
+  <button class="install-btn" onclick="installPWA()">添加</button>
+  <div style="font-size: 16px; cursor: pointer;" onclick="dismissInstallBanner()">×</div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Notification check modal -->
+<div class="modal-overlay" id="notifModal">
+  <div class="modal">
+    <div class="modal-icon">🔔</div>
+    <div class="modal-title">开启服药提醒</div>
+    <div class="modal-desc">需要在浏览器中允许通知权限，才能在设定时间收到提醒。</div>
+    <button class="modal-btn primary" onclick="requestNotif()">允许通知</button>
+    <button class="modal-btn secondary" onclick="closeNotifModal()">稍后再说</button>
+  </div>
+</div>
+
+<script>
+// ============ DATA ============
+const MEDICATIONS = [
+  { id: 1, name: '波立维', dose: '1片', icon: '💊', time: 'morning' },
+  { id: 2, name: '二甲双胍', dose: '1片', icon: '💊', time: 'morning' },
+  { id: 3, name: '拜唐平', dose: '1片', icon: '💊', time: 'morning' },
+  { id: 4, name: '雷贝拉唑', dose: '1片', icon: '💊', time: 'morning' },
+  { id: 5, name: '灵亮', dose: '半片', icon: '💊', time: 'morning' },
+  { id: 6, name: '阿司匹林', dose: '1片', icon: '💊', time: 'morning' },
+  { id: 7, name: '达格列净', dose: '1片', icon: '💊', time: 'morning' },
+  { id: 8, name: '倍他乐克', dose: '半片', icon: '💊', time: 'morning' },
+  { id: 9, name: '诺欣妥', dose: '半片', icon: '💊', time: 'morning' },
+  { id: 10, name: '金水宝', dose: '4片', icon: '💊', time: 'morning' },
+];
+
+const EMOJIS = ['🌤','☀️','🌻','🌸','🍀','🌿','🪴','🌱','🌺','🌼'];
+const todayKey = () => new Date().toISOString().slice(0, 10);
+
+// ============ STATE ============
+let state = {
+  taken: {},    // { '2026-04-23': [1, 3, 5] }
+  notifEnabled: false,
+  notifTimes: ['07:00', '09:00'],
+  soundEnabled: true,
+  showListEnabled: true,
+  installBannerDismissed: false,
+  notifBannerDismissed: false,
+};
+
+function load() {
+  try {
+    const s = localStorage.getItem('med-reminder-v1');
+    if (s) state = { ...state, ...JSON.parse(s) };
+  } catch(e) {}
+}
+function save() { localStorage.setItem('med-reminder-v1', JSON.stringify(state)); }
+
+// ============ DATE HELPERS ============
+function fmtDate(d) {
+  const days = ['周日','周一','周二','周三','周四','周五','周六'];
+  return `${d.getMonth()+1}月${d.getDate()}日 ${days[d.getDay()]}`;
+}
+function fmtDate2(d) {
+  const days = ['周日','周一','周二','周三','周四','周五','周六'];
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${days[d.getDay()]}`;
+}
+
+function getGreeting() {
+  const h = new Date().getHours();
+  if (h < 6) return '夜深了';
+  if (h < 9) return '早上好';
+  if (h < 12) return '上午好';
+  if (h < 14) return '中午好';
+  if (h < 18) return '下午好';
+  if (h < 22) return '晚上好';
+  return '夜深了';
+}
+
+// ============ RENDER ============
+function render() {
+  const today = todayKey();
+  const todayTaken = state.taken[today] || [];
+
+  // Header
+  document.getElementById('headerDate').textContent = fmtDate(new Date());
+  document.getElementById('headerGreeting').textContent = getGreeting();
+
+  // Stats
+  document.getElementById('statTaken').textContent = todayTaken.length;
+  document.getElementById('statTotal').textContent = MEDICATIONS.length;
+
+  // Streak
+  let streak = 0;
+  const today2 = new Date();
+  for (let i = 0; i < 365; i++) {
+    const d = new Date(today2);
+    d.setDate(d.getDate() - i);
+    const k = d.toISOString().slice(0, 10);
+    if (state.taken[k] && state.taken[k].length === MEDICATIONS.length) {
+      streak++;
+    } else if (i > 0) {
+      break;
+    }
+  }
+  document.getElementById('statStreak').textContent = streak;
+
+  // Progress
+  const pct = Math.round((todayTaken.length / MEDICATIONS.length) * 100);
+  document.getElementById('progressPct').textContent = pct + '%';
+  const fill = document.getElementById('progressFill');
+  fill.style.width = pct + '%';
+  fill.className = 'progress-fill' + (pct === 100 ? ' complete' : '');
+
+  // All done banner
+  const banner = document.getElementById('allDoneBanner');
+  if (pct === 100) {
+    banner.classList.add('show');
+  } else {
+    banner.classList.remove('show');
+  }
+
+  // Med list
+  const list = document.getElementById('morningList');
+  list.innerHTML = MEDICATIONS.map((m, i) => {
+    const taken = todayTaken.includes(m.id);
+    return `<div class="med-card ${taken ? 'taken' : ''}" onclick="toggleMed(${m.id})" id="med-${m.id}">
+      <div class="med-icon">${EMOJIS[i % EMOJIS.length]}</div>
+      <div class="med-info">
+        <div class="med-name">${m.name}</div>
+        <div class="med-dose">${m.dose}</div>
+      </div>
+      <span class="med-time-tag">${taken ? '已服用' : '待服用'}</span>
+      <div class="checkmark">${taken ? '✓' : ''}</div>
+    </div>`;
+  }).join('');
+
+  // History
+  renderHistory();
+}
+
+function renderHistory() {
+  const container = document.getElementById('historyList');
+  const keys = Object.keys(state.taken).sort().reverse().slice(0, 30);
+
+  if (keys.length === 0) {
+    container.innerHTML = `<div class="empty-state">
+      <div class="empty-icon">📋</div>
+      <div class="empty-text">暂无记录，服药后自动保存</div>
+    </div>`;
+    return;
+  }
+
+  // Group by month
+  const byMonth = {};
+  keys.forEach(k => {
+    const m = k.slice(0, 7);
+    if (!byMonth[m]) byMonth[m] = [];
+    byMonth[m].push(k);
+  });
+
+  let html = '';
+  Object.keys(byMonth).sort().reverse().forEach(month => {
+    html += `<div class="history-date">${month}</div>`;
+    byMonth[month].forEach(dateKey => {
+      const taken = state.taken[dateKey] || [];
+      const d = new Date(dateKey + 'T12:00:00');
+      const allDone = taken.length === MEDICATIONS.length;
+      const missed = MEDICATIONS.length - taken.length;
+      const takenNames = taken.map(id => MEDICATIONS.find(m => m.id === id)?.name).filter(Boolean);
+
+      html += `<div class="history-card">
+        <div class="history-card-title">${fmtDate(d)} ${allDone ? '✅' : missed === MEDICATIONS.length ? '❌' : '⚠️'}</div>
+        <div class="history-items">
+          ${MEDICATIONS.map(m => {
+            const t = taken.includes(m.id);
+            return `<span class="history-tag ${t ? 'taken' : 'missed'}">${m.name} ${t ? '✓' : '✗'}</span>`;
+          }).join('')}
+        </div>
+      </div>`;
+    });
+  });
+
+  container.innerHTML = html;
+}
+
+// ============ ACTIONS ============
+function toggleMed(id) {
+  const today = todayKey();
+  if (!state.taken[today]) state.taken[today] = [];
+  const idx = state.taken[today].indexOf(id);
+  if (idx >= 0) {
+    state.taken[today].splice(idx, 1);
+    showToast('已取消标记');
+  } else {
+    state.taken[today].push(id);
+    showToast('✓ 已记录');
+  }
+  save();
+  render();
+  scheduleNotifications();
+}
+
+function markAllDone() {
+  const today = todayKey();
+  state.taken[today] = MEDICATIONS.map(m => m.id);
+  save();
+  render();
+  showToast('🎉 今日全部已服！');
+}
+
+function resetToday() {
+  const today = todayKey();
+  state.taken[today] = [];
+  save();
+  render();
+  showToast('已重置');
+}
+
+// ============ TABS ============
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('active');
+  document.getElementById('page' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('active');
+  if (tab === 'history') renderHistory();
+}
+
+// ============ SETTINGS ============
+function toggleNotif() {
+  const btn = document.getElementById('notifToggle');
+  if (!('Notification' in window)) {
+    showToast('您的浏览器不支持通知');
+    return;
+  }
+  if (Notification.permission === 'granted') {
+    state.notifEnabled = !state.notifEnabled;
+    btn.className = 'toggle' + (state.notifEnabled ? ' on' : '');
+    save();
+    if (state.notifEnabled) scheduleNotifications();
+    else clearScheduledNotifications();
+    showToast(state.notifEnabled ? '🔔 提醒已开启' : '提醒已关闭');
+  } else {
+    document.getElementById('notifModal').classList.add('show');
+  }
+}
+
+function requestNotif() {
+  document.getElementById('notifModal').classList.remove('show');
+  document.getElementById('notifBanner').style.display = 'none';
+  Notification.requestPermission().then(perm => {
+    if (perm === 'granted') {
+      state.notifEnabled = true;
+      document.getElementById('notifToggle').classList.add('on');
+      save();
+      scheduleNotifications();
+      showToast('🔔 通知权限已开启！');
+    } else {
+      showToast('通知权限被拒绝');
+    }
+  });
+}
+
+function closeNotifModal() {
+  document.getElementById('notifModal').classList.remove('show');
+}
+
+function toggleSound() {
+  const btn = document.getElementById('soundToggle');
+  state.soundEnabled = !state.soundEnabled;
+  btn.className = 'toggle' + (state.soundEnabled ? ' on' : '');
+  save();
+}
+
+function toggleShowList() {
+  const btn = document.getElementById('showListToggle');
+  state.showListEnabled = !state.showListEnabled;
+  btn.className = 'toggle' + (state.showListEnabled ? ' on' : '');
+  save();
+}
+
+function toggleTime(el, time) {
+  el.classList.toggle('selected');
+  const idx = state.notifTimes.indexOf(time);
+  if (idx >= 0) state.notifTimes.splice(idx, 1);
+  else state.notifTimes.push(time);
+  state.notifTimes.sort();
+  save();
+  if (state.notifEnabled) scheduleNotifications();
+}
+
+// ============ NOTIFICATIONS ============
+let scheduledTimeouts = [];
+
+function clearScheduledNotifications() {
+  scheduledTimeouts.forEach(t => clearTimeout(t));
+  scheduledTimeouts = [];
+}
+
+function scheduleNotifications() {
+  clearScheduledNotifications();
+  if (!state.notifEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
+
+  state.notifTimes.forEach(timeStr => {
+    const [h, m] = timeStr.split(':').map(Number);
+    const now = new Date();
+    const next = new Date(now);
+    next.setHours(h, m, 0, 0);
+    if (next <= now) next.setDate(next.getDate() + 1);
+    const delay = next - now;
+
+    const t = setTimeout(() => {
+      if (!state.notifEnabled) return;
+      const body = state.showListEnabled
+        ? MEDICATIONS.map(m => `${m.name} ${m.dose}`).join('、')
+        : '您有药品需要服用，点击查看详情';
+      try {
+        new Notification('💊 服药提醒', { body, icon: 'icon-192.png', badge: 'icon-192.png', requireInteraction: true });
+      } catch(e) {}
+      if (state.soundEnabled) {
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.frequency.value = 880;
+          gain.gain.setValueAtTime(0.3, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+          osc.start(ctx.currentTime);
+          osc.stop(ctx.currentTime + 0.8);
+        } catch(e) {}
+      }
+      scheduleNotifications(); // reschedule for next day
+    }, delay);
+
+    scheduledTimeouts.push(t);
+  });
+}
+
+// ============ TOAST ============
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+// ============ PWA INSTALL ============
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  if (!state.installBannerDismissed) {
+    document.getElementById('installBanner').classList.add('show');
+  }
+});
+
+function installPWA() {
+  if (!deferredPrompt) { showToast('请用浏览器打开后添加到主屏幕'); return; }
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(r => {
+    deferredPrompt = null;
+    document.getElementById('installBanner').classList.remove('show');
+  });
+}
+
+function dismissInstallBanner() {
+  document.getElementById('installBanner').classList.remove('show');
+  state.installBannerDismissed = true;
+  save();
+}
+
+// ============ NOTIF BANNER ============
+function dismissNotifBanner() {
+  document.getElementById('notifBanner').style.display = 'none';
+  state.notifBannerDismissed = true;
+  save();
+}
+
+// ============ INIT ============
+load();
+render();
+
+// Update header date/greeting every minute
+setInterval(() => {
+  document.getElementById('headerDate').textContent = fmtDate(new Date());
+  document.getElementById('headerGreeting').textContent = getGreeting();
+}, 60000);
+
+// Check notification permission
+if ('Notification' in window && Notification.permission === 'default' && !state.notifBannerDismissed) {
+  setTimeout(() => {
+    document.getElementById('notifBanner').style.display = 'flex';
+  }, 2000);
+}
+
+// Auto-reset at midnight
+const msUntilMidnight = new Date(new Date().toISOString().slice(0,10) + 'T00:00:00') - new Date() + 86400000;
+setTimeout(() => { render(); setInterval(render, 86400000); }, msUntilMidnight);
+
+// Register service worker
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(e => console.log('SW register failed:', e));
+}
+
+// Sync toggle states from loaded state
+document.getElementById('notifToggle').className = 'toggle' + (state.notifEnabled ? ' on' : '');
+document.getElementById('soundToggle').className = 'toggle' + (state.soundEnabled ? ' on' : '');
+document.getElementById('showListToggle').className = 'toggle' + (state.showListEnabled ? ' on' : '');
+
+// Sync time chips
+document.querySelectorAll('.time-chip').forEach(chip => {
+  const t = chip.textContent.trim();
+  if (state.notifTimes.includes(t)) chip.classList.add('selected');
+  else chip.classList.remove('selected');
+});
+</script>
+</body>
+</html>
